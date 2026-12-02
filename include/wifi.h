@@ -275,7 +275,24 @@ enum wifi_status wifi_ap_get_config(struct wifi_ap_config *config);
 
 /* --- common API --- */
 
-/* register message callback */
+/* Register one callback after wifi_init; NULL unregisters it. The callback is
+ * invoked synchronously after successful wifi_on/off, wifi_sta_connect/
+ * wifi_sta_disconnect, and wifi_ap_enable/disable calls, with arg in
+ * msg->private_data. Registration/replacement takes effect before the call
+ * returns; later notifications use the new callback and arg. Do not
+ * unregister/replace the callback or call wifi_deinit from inside a callback;
+ * these calls return WIFI_STATUS_BUSY while a callback is running. The library
+ * is not thread-safe: callers must serialize all WiFi API calls; no internal
+ * locking or concurrent-call detection is provided. msg is borrowed for the
+ * callback duration; copy it if needed later. Keep arg alive until every
+ * callback using it has returned, and until the application no longer uses it.
+ * With serialized calls, a successful replacement/unregister outside the
+ * callback means the old library callback has returned. This does not wait
+ * for or cancel application work scheduled by that callback; keep arg and any
+ * data used by such work alive until that work completes. Do not change WiFi
+ * state from within the callback. This is not a background network-state
+ * monitor.
+ */
 enum wifi_status wifi_register_msg_cb(wifi_msg_cb_t msg_cb, void *arg);
 
 /* set scan parameters */
