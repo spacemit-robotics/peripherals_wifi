@@ -99,6 +99,7 @@ enum wifi_sta_event {
 struct wifi_sta_info {
     int id;
     int freq;
+    /* Negative dBm from iw; 0 means unavailable/invalid, not 0 dBm. */
     int rssi;
     uint8_t bssid[6];
     char ssid[WIFI_SSID_MAX_LEN + 1];
@@ -142,6 +143,7 @@ struct wifi_scan_result {
     uint8_t bssid[6];
     char ssid[WIFI_SSID_MAX_LEN + 1];
     uint32_t freq;
+    /* Negative dBm from iw; 0 means unavailable/invalid, not 0 dBm. */
     int rssi;
     enum wifi_secure key_mgmt;
     bool scan_action;

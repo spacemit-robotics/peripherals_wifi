@@ -105,6 +105,8 @@ static void test_error_paths(void)
     struct wifi_state state;
     struct wifi_sta_connect_param connect_param;
     struct wifi_scan_result scan_result;
+    struct wifi_scan_result scan_results[2];
+    struct wifi_sta_info sta_info;
     struct wifi_ap_config ap_config;
     uint32_t bss_num = 0;
     uint8_t mac[6];
@@ -141,6 +143,18 @@ static void test_error_paths(void)
     ap_config.sec = WIFI_SEC_WPA2_PSK;
     ap_config.psk = NULL;
     CHECK_INT_EQ(wifi_ap_enable(&ap_config), WIFI_STATUS_INVALID);
+
+    CHECK_INT_EQ(setenv("WIFI_TEST_IW_FAILURE", "1", 1), 0);
+    memset(&sta_info, 0, sizeof(sta_info));
+    CHECK_INT_EQ(wifi_sta_get_info(&sta_info), WIFI_STATUS_SUCCESS);
+    CHECK_STR_EQ(sta_info.ssid, "HomeNet");
+    CHECK_INT_EQ(sta_info.rssi, 0);
+    memset(scan_results, 0, sizeof(scan_results));
+    CHECK_INT_EQ(wifi_get_scan_results(scan_results, NULL, &bss_num, 2),
+        WIFI_STATUS_SUCCESS);
+    CHECK_INT_EQ(bss_num, 2);
+    CHECK_INT_EQ(scan_results[0].rssi, 0);
+    CHECK_INT_EQ(unsetenv("WIFI_TEST_IW_FAILURE"), 0);
 
     CHECK_INT_EQ(wifi_get_scan_results(&scan_result, "NoSuchSSID", &bss_num, 1),
         WIFI_STATUS_SUCCESS);
@@ -201,14 +215,14 @@ static void test_functional(void)
     CHECK_INT_EQ(bss_num, 1);
     CHECK_STR_EQ(results[0].ssid, "HomeNet");
     CHECK_INT_EQ(results[0].freq, 2412);
-    CHECK_INT_EQ(results[0].rssi, 77);
+    CHECK_INT_EQ(results[0].rssi, -54);
     CHECK_INT_EQ(results[0].key_mgmt, WIFI_SEC_WPA2_PSK);
     CHECK_INT_EQ(results[0].bssid[0], 0xaa);
 
     memset(&sta_info, 0, sizeof(sta_info));
     CHECK_INT_EQ(wifi_sta_get_info(&sta_info), WIFI_STATUS_SUCCESS);
     CHECK_STR_EQ(sta_info.ssid, "HomeNet");
-    CHECK_INT_EQ(sta_info.rssi, 77);
+    CHECK_INT_EQ(sta_info.rssi, -53);
     CHECK_INT_EQ(sta_info.mac_addr[0], 0x12);
     CHECK_INT_EQ(sta_info.ip_addr[0], 192);
 

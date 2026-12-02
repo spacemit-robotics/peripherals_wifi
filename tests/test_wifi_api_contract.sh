@@ -75,6 +75,31 @@ esac
 EOF
 chmod +x "$fake_bin/nmcli"
 
+cat > "$fake_bin/iw" <<'EOF'
+#!/usr/bin/env bash
+set -euo pipefail
+
+if [[ "${WIFI_TEST_IW_FAILURE:-0}" == "1" ]]; then
+    exit 1
+fi
+
+case "$*" in
+    "dev wlan0 link")
+        printf 'Connected to aa:bb:cc:dd:ee:ff (on wlan0)\n'
+        printf '\tSSID: HomeNet\n\t signal: -53 dBm\n'
+        ;;
+    "dev wlan0 scan dump")
+        printf 'BSS 11:22:33:44:55:66(on wlan0)\n\tsignal: -72.00 dBm\n'
+        printf 'BSS aa:bb:cc:dd:ee:ff(on wlan0) -- associated\n\tsignal: -54.00 dBm\n'
+        ;;
+    *)
+        printf 'unexpected iw command: %s\n' "$*" >&2
+        exit 90
+        ;;
+esac
+EOF
+chmod +x "$fake_bin/iw"
+
 {
     echo "[info] module_root=$module_root"
     echo "[info] build_dir=$build_dir"
