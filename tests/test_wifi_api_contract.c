@@ -10,6 +10,12 @@
 #include "link_protocol/smart_config.h"
 
 static int g_failures;
+static int g_callback_a_calls;
+static int g_callback_b_calls;
+static int g_callback_arg_a;
+static int g_callback_arg_b;
+static enum wifi_status g_register_from_callback_status;
+static enum wifi_status g_deinit_from_callback_status;
 
 int smart_config_start(void)
 {
@@ -73,6 +79,22 @@ int smart_config_get_state(void)
     } \
 } while (0)
 
+static void callback_a(struct wifi_msg_data *msg)
+{
+    CHECK_TRUE(msg != NULL);
+    CHECK_TRUE(msg->private_data == &g_callback_arg_a);
+    g_callback_a_calls++;
+    g_register_from_callback_status = wifi_register_msg_cb(NULL, NULL);
+    g_deinit_from_callback_status = wifi_deinit();
+}
+
+static void callback_b(struct wifi_msg_data *msg)
+{
+    CHECK_TRUE(msg != NULL);
+    CHECK_TRUE(msg->private_data == &g_callback_arg_b);
+    g_callback_b_calls++;
+}
+
 static void reset_test_state(void)
 {
     g_failures = 0;
@@ -94,8 +116,13 @@ static void test_error_paths(void)
     CHECK_INT_EQ(wifi_off(WIFI_MODE_STATION), WIFI_STATUS_NOT_READY);
     CHECK_INT_EQ(wifi_sta_disconnect(), WIFI_STATUS_NOT_READY);
     CHECK_INT_EQ(wifi_get_state(&state), WIFI_STATUS_NOT_READY);
+    CHECK_INT_EQ(wifi_register_msg_cb(callback_a, &g_callback_arg_a),
+        WIFI_STATUS_NOT_READY);
 
     CHECK_INT_EQ(wifi_init(), WIFI_STATUS_SUCCESS);
+    CHECK_INT_EQ(wifi_register_msg_cb(callback_a, &g_callback_arg_a),
+        WIFI_STATUS_SUCCESS);
+    CHECK_INT_EQ(wifi_register_msg_cb(NULL, NULL), WIFI_STATUS_SUCCESS);
     CHECK_INT_EQ(wifi_sta_connect(NULL), WIFI_STATUS_INVALID);
     CHECK_INT_EQ(wifi_sta_connect(&connect_param), WIFI_STATUS_INVALID);
     CHECK_INT_EQ(wifi_sta_auto_connect(NULL), WIFI_STATUS_INVALID);
@@ -137,8 +164,34 @@ static void test_functional(void)
     uint8_t mac[6];
     uint8_t new_mac[6] = {0x02, 0x00, 0x00, 0x00, 0x00, 0x01};
 
+    g_callback_a_calls = 0;
+    g_callback_b_calls = 0;
+    g_register_from_callback_status = WIFI_STATUS_SUCCESS;
+    g_deinit_from_callback_status = WIFI_STATUS_SUCCESS;
+
     CHECK_INT_EQ(wifi_init(), WIFI_STATUS_SUCCESS);
+    CHECK_INT_EQ(wifi_register_msg_cb(callback_a, &g_callback_arg_a),
+        WIFI_STATUS_SUCCESS);
     CHECK_INT_EQ(wifi_on(WIFI_MODE_STATION), WIFI_STATUS_SUCCESS);
+    CHECK_INT_EQ(g_callback_a_calls, 1);
+    CHECK_INT_EQ(g_register_from_callback_status, WIFI_STATUS_BUSY);
+    CHECK_INT_EQ(g_deinit_from_callback_status, WIFI_STATUS_BUSY);
+
+    memset(&connect_param, 0, sizeof(connect_param));
+    connect_param.ssid = "HomeNet";
+    connect_param.password = "secret123";
+    CHECK_INT_EQ(wifi_sta_connect(&connect_param), WIFI_STATUS_SUCCESS);
+    CHECK_INT_EQ(g_callback_a_calls, 3);
+
+    CHECK_INT_EQ(wifi_register_msg_cb(callback_b, &g_callback_arg_b),
+        WIFI_STATUS_SUCCESS);
+    CHECK_INT_EQ(wifi_on(WIFI_MODE_STATION), WIFI_STATUS_SUCCESS);
+    CHECK_INT_EQ(g_callback_a_calls, 3);
+    CHECK_INT_EQ(g_callback_b_calls, 1);
+    CHECK_INT_EQ(wifi_register_msg_cb(NULL, NULL), WIFI_STATUS_SUCCESS);
+    CHECK_INT_EQ(wifi_on(WIFI_MODE_STATION), WIFI_STATUS_SUCCESS);
+    CHECK_INT_EQ(g_callback_b_calls, 1);
+
     CHECK_INT_EQ(wifi_get_state(&state), WIFI_STATUS_SUCCESS);
     CHECK_INT_EQ(state.current_mode_enable_flag, 1);
 
@@ -165,10 +218,6 @@ static void test_functional(void)
     CHECK_STR_EQ(list.nodes[0].ssid, "HomeNet");
     free(list.nodes);
 
-    memset(&connect_param, 0, sizeof(connect_param));
-    connect_param.ssid = "HomeNet";
-    connect_param.password = "secret123";
-    CHECK_INT_EQ(wifi_sta_connect(&connect_param), WIFI_STATUS_SUCCESS);
     CHECK_INT_EQ(wifi_sta_disconnect(), WIFI_STATUS_SUCCESS);
     CHECK_INT_EQ(wifi_sta_auto_reconnect(true), WIFI_STATUS_SUCCESS);
     CHECK_INT_EQ(wifi_sta_auto_connect("HomeNet"), WIFI_STATUS_SUCCESS);
