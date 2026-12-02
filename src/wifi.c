@@ -22,7 +22,7 @@ static bool g_inited = false;
 static struct wifi_state g_state;
 static wifi_msg_cb_t g_cb = NULL;
 static void *g_cb_arg = NULL;
-static bool g_in_callback = false;
+static unsigned int g_callback_depth = 0;
 static char *g_scan_ssid = NULL;
 static char *g_ap_ssid = NULL;
 static char *g_ap_psk = NULL;
@@ -54,7 +54,6 @@ static void wifi_emit_msg(struct wifi_msg_data *msg)
 {
     wifi_msg_cb_t cb;
     void *arg;
-    bool was_in_callback;
 
     if (!msg || !g_cb)
         return;
@@ -62,10 +61,10 @@ static void wifi_emit_msg(struct wifi_msg_data *msg)
     cb = g_cb;
     arg = g_cb_arg;
     msg->private_data = arg;
-    was_in_callback = g_in_callback;
-    g_in_callback = true;
+    /* Preserve the in-callback state across nested synchronous emissions. */
+    g_callback_depth++;
     cb(msg);
-    g_in_callback = was_in_callback;
+    g_callback_depth--;
 }
 
 #ifdef WIFI_DEBUG
@@ -768,7 +767,7 @@ enum wifi_status wifi_init(void)
 
 enum wifi_status wifi_deinit(void)
 {
-    if (g_in_callback)
+    if (g_callback_depth > 0)
         return WIFI_STATUS_BUSY;
     if (!g_inited)
         return WIFI_STATUS_SUCCESS;
@@ -785,7 +784,7 @@ enum wifi_status wifi_deinit(void)
 
 enum wifi_status wifi_register_msg_cb(wifi_msg_cb_t msg_cb, void *arg)
 {
-    if (g_in_callback)
+    if (g_callback_depth > 0)
         return WIFI_STATUS_BUSY;
     if (!g_inited)
         return WIFI_STATUS_NOT_READY;
